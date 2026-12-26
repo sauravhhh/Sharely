@@ -3,106 +3,177 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b3d2e">
+<meta name="theme-color" content="#06231a">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="description" content="Sharely - share text, passwords and files directly between two devices.">
 <title>Sharely</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <script src="peerjs.min.js"></script>
 <script src="qrcode.min.js"></script>
 </head>
 <body>
-<main class="wrap">
-<header>
-<div class="logo" aria-hidden="true">S</div>
-<div><h1>Sharely</h1><p>Text, password &amp; file between two devices</p></div>
-<span id="status" class="status" role="status" aria-live="polite">Not connected</span>
-</header>
+<div class="hero">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 21h16"/></svg>
+      </div>
+      <div class="brandText"><h1>Sharely</h1><p>Device to device sharing</p></div>
+    </div>
+    <span id="status" class="status" role="status" aria-live="polite">Not connected</span>
+  </header>
+  <div class="heroCopy">
+    <h2>Share text, passwords<br>&amp; files. Directly.</h2>
+    <p>Connect two devices with a 5-digit code. Nothing is saved on a server.</p>
+    <div class="heroPoints">
+      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>No sign-up</span>
+      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Host approval</span>
+      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Private room</span>
+    </div>
+  </div>
+</div>
 
-<section class="card" id="connectCard">
-<h2>Connect devices</h2>
-<p class="muted">Create a room on one device. Join with the 5-digit code or QR link on the other. Host must approve.</p>
-<div class="row"><button id="createBtn" class="primary">Create room</button></div>
-<div id="roomBox" hidden>
-<div class="code" id="roomCode" aria-label="5 digit room code"></div>
-<p class="muted qrlabel">Scan this QR with the other device camera</p><div id="qr" aria-label="QR code to join room"></div>
-<div class="row">
-<button id="copyCode">Copy code</button>
-<button id="copyLink">Copy link</button>
-<button id="shareBtn">Share</button>
-</div>
-<p class="muted small inviteLabel">Send invite</p>
-<div class="inviteRow">
-<a id="inviteWhatsApp" class="inviteBtn whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp</a>
-<a id="inviteTelegram" class="inviteBtn telegram" target="_blank" rel="noopener noreferrer">Telegram</a>
-<a id="inviteEmail" class="inviteBtn email">Email</a>
-</div>
-<p class="muted small">Room expires in <strong id="roomCountdown">15:00</strong> if nobody joins. Keep the code private.</p>
-</div>
-<div class="divider"><span>or join</span></div>
-<label for="joinCode">5-digit room code</label>
-<div class="row joinrow">
-<input id="joinCode" inputmode="numeric" pattern="[0-9]{5}" autocomplete="one-time-code" maxlength="5" placeholder="12345" aria-describedby="joinHelp">
-<button id="joinBtn" class="primary">Join</button>
-</div>
-<p class="muted small" id="joinHelp">Enter exactly 5 digits.</p>
-<div id="verifyBox" class="verify" hidden>Verification code: <strong id="verifyCode"></strong><br><span>Check this matches on the host device.</span></div>
-<div id="approveBox" hidden>
-<p><strong>Another device wants to join.</strong></p>
-<p class="verify">Verification code: <strong id="approveCode"></strong><br><span>Approve only if this matches the other device.</span></p>
-<div class="row"><button id="approveBtn" class="primary">Approve</button><button id="rejectBtn" class="danger">Reject</button></div>
-</div>
-<button id="disconnectBtn" hidden>Disconnect</button>
+<main class="wrap">
+<section class="card connectCard" id="connectCard">
+  <div class="cardHead">
+    <span class="step">1</span>
+    <div><h3>Connect devices</h3><p>Create a room here, or join a room from the other device.</p></div>
+  </div>
+
+  <button id="createBtn" class="primary big">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    Create room
+  </button>
+
+  <div id="roomBox" hidden>
+    <p class="codeLabel">Your 5-digit room code</p>
+    <div class="code" id="roomCode" aria-label="5 digit room code"></div>
+    <div class="qrWrap">
+      <div id="qr" aria-label="QR code to join room"></div>
+      <p>Point the other device camera at this QR code to join.</p>
+    </div>
+    <div class="row three">
+      <button id="copyCode">Copy code</button>
+      <button id="copyLink">Copy link</button>
+      <button id="shareBtn">Share</button>
+    </div>
+    <p class="inviteLabel">Send invite</p>
+    <div class="inviteRow">
+      <a id="inviteWhatsApp" class="inviteBtn whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+      <a id="inviteTelegram" class="inviteBtn telegram" target="_blank" rel="noopener noreferrer">Telegram</a>
+      <a id="inviteEmail" class="inviteBtn email">Email</a>
+    </div>
+    <p class="expiry">Room expires in <strong id="roomCountdown">15:00</strong> if nobody joins. Keep the code private.</p>
+  </div>
+
+  <div class="divider"><span>or join a room</span></div>
+
+  <label for="joinCode">Enter 5-digit code</label>
+  <div class="joinrow">
+    <input id="joinCode" inputmode="numeric" pattern="[0-9]{5}" autocomplete="one-time-code" maxlength="5" placeholder="12345" aria-describedby="joinHelp">
+    <button id="joinBtn" class="primary">Join</button>
+  </div>
+  <p class="help" id="joinHelp">The host must approve your device before anything can be shared.</p>
+
+  <div id="verifyBox" class="verify" hidden>
+    <span>Verification code</span>
+    <strong id="verifyCode"></strong>
+    <small>Check this matches on the host device.</small>
+  </div>
+
+  <div id="approveBox" hidden>
+    <p class="approveTitle">Another device wants to join</p>
+    <div class="verify">
+      <span>Verification code</span>
+      <strong id="approveCode"></strong>
+      <small>Approve only if this matches the other device.</small>
+    </div>
+    <div class="row">
+      <button id="approveBtn" class="primary">Approve</button>
+      <button id="rejectBtn" class="danger">Reject</button>
+    </div>
+  </div>
+
+  <button id="disconnectBtn" class="disconnect" hidden>Disconnect</button>
 </section>
 
 <section class="card" id="sendCard">
-<h2>Share from here</h2>
-<div class="typeRow" role="tablist" aria-label="Choose what to share">
-<button type="button" class="typeBtn" data-panel="panelPassword" role="tab" aria-selected="false"><span class="typeIcon">🔑</span><span>Password</span><small>Hidden while typing</small></button>
-<button type="button" class="typeBtn active" data-panel="panelText" role="tab" aria-selected="true"><span class="typeIcon">✎</span><span>Text</span><small>Snippet or link</small></button>
-<button type="button" class="typeBtn" data-panel="panelFile" role="tab" aria-selected="false"><span class="typeIcon">▣</span><span>File</span><small>Up to 50 MB</small></button>
-</div>
+  <div class="cardHead">
+    <span class="step">2</span>
+    <div><h3>Share from here</h3><p>Choose what to send to the connected device.</p></div>
+  </div>
 
-<div id="panelText" class="sendPanel">
-<label for="textInput">Text</label>
-<textarea id="textInput" rows="3" maxlength="20000" placeholder="Type or paste text"></textarea>
-<div class="row"><button id="pasteText" type="button">Paste from clipboard</button><button id="sendText" class="primary" disabled>Send text</button></div>
-</div>
+  <div class="typeRow" role="tablist" aria-label="Choose what to share">
+    <button type="button" class="typeBtn" data-panel="panelPassword" role="tab" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4.5"/><path d="m11.2 11.8 8.3-8.3"/><path d="m16 7 3 3"/></svg>
+      <span>Password</span><small>Hidden typing</small>
+    </button>
+    <button type="button" class="typeBtn active" data-panel="panelText" role="tab" aria-selected="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14M5 12h14M5 18h8"/></svg>
+      <span>Text</span><small>Snippet or link</small>
+    </button>
+    <button type="button" class="typeBtn" data-panel="panelFile" role="tab" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+      <span>File</span><small>Up to 50 MB</small>
+    </button>
+  </div>
 
-<div id="panelPassword" class="sendPanel" hidden>
-<label for="passLabel">Password label</label>
-<input id="passLabel" maxlength="80" autocomplete="off" placeholder="Example: Wi-Fi">
-<label for="passInput">Password</label>
-<div class="row joinrow">
-<input id="passInput" type="password" maxlength="1024" autocomplete="new-password" placeholder="Password">
-<button id="showPass" type="button">Show</button>
-</div>
-<button id="sendPass" class="primary full" disabled>Send password</button>
-</div>
+  <div id="panelText" class="sendPanel">
+    <label for="textInput">Text</label>
+    <textarea id="textInput" rows="4" maxlength="20000" placeholder="Type or paste text here"></textarea>
+    <div class="row">
+      <button id="pasteText" type="button">Paste from clipboard</button>
+      <button id="sendText" class="primary" disabled>Send text</button>
+    </div>
+  </div>
 
-<div id="panelFile" class="sendPanel" hidden>
-<label for="fileInput">File, maximum 50 MB</label>
-<div id="dropZone" class="dropZone"><strong>Drop file here</strong><span>or choose below</span>
-<input id="fileInput" type="file"></div>
-<div id="fileInfo" class="muted" aria-live="polite"></div>
-<button id="sendFile" class="primary full" disabled>Send file</button>
-<progress id="sendProgress" value="0" max="100" hidden></progress>
-</div>
-<p class="muted small">Keep both devices open while sending. Nothing is saved on a server. Delivery is confirmed before success is shown.</p>
+  <div id="panelPassword" class="sendPanel" hidden>
+    <label for="passLabel">Password label</label>
+    <input id="passLabel" maxlength="80" autocomplete="off" placeholder="Example: Wi-Fi">
+    <label for="passInput">Password</label>
+    <div class="joinrow">
+      <input id="passInput" type="password" maxlength="1024" autocomplete="new-password" placeholder="Enter password">
+      <button id="showPass" type="button">Show</button>
+    </div>
+    <button id="sendPass" class="primary full" disabled>Send password</button>
+  </div>
+
+  <div id="panelFile" class="sendPanel" hidden>
+    <label for="fileInput">File, maximum 50 MB</label>
+    <div id="dropZone" class="dropZone">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg>
+      <strong>Drop file here</strong>
+      <span>or choose a file below</span>
+      <input id="fileInput" type="file">
+    </div>
+    <div id="fileInfo" class="fileInfo" aria-live="polite"></div>
+    <button id="sendFile" class="primary full" disabled>Send file</button>
+    <progress id="sendProgress" value="0" max="100" hidden></progress>
+  </div>
+
+  <p class="note">Keep both devices open while sending. Delivery is confirmed before success is shown.</p>
 </section>
 
 <section class="card">
-<div class="headrow"><h2>Received</h2><button id="clearBtn">Clear</button></div>
-<div id="safetyBar" class="safetyBar" hidden><strong>Stay safe</strong><span>Clear your clipboard after copying sensitive data.</span><button id="clearClipboard" type="button">Clear clipboard now</button></div>
-<div id="received"><p class="muted" id="emptyReceived">Nothing received yet.</p></div>
-<progress id="recvProgress" value="0" max="100" hidden></progress>
+  <div class="cardHead">
+    <span class="step">3</span>
+    <div><h3>Received</h3><p>Items sent from the other device appear here.</p></div>
+    <button id="clearBtn" class="clearBtn">Clear</button>
+  </div>
+  <div id="safetyBar" class="safetyBar" hidden>
+    <div><strong>Stay safe</strong><span>Clear your clipboard after copying sensitive data.</span></div>
+    <button id="clearClipboard" type="button">Clear clipboard now</button>
+  </div>
+  <div id="received"><p class="empty" id="emptyReceived">Nothing received yet.</p></div>
+  <progress id="recvProgress" value="0" max="100" hidden></progress>
 </section>
+
 <footer><a href="https://sauravhhh.com/">sauravhhh.com</a></footer>
 </main>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="script.js?v=4"></script>
+<script src="script.js?v=5"></script>
 </body>
 </html>
