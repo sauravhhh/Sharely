@@ -10,7 +10,7 @@
 <title>Sharely</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 <script src="peerjs.min.js"></script>
 <script src="qrcode.min.js"></script>
 </head>
@@ -142,16 +142,29 @@
   </div>
 
   <div id="panelFile" class="sendPanel" hidden>
-    <label for="fileInput">File, maximum 50 MB</label>
-    <div id="dropZone" class="dropZone">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg>
+    <span class="fieldLabel">File</span>
+    <label id="dropZone" class="dropZone" for="fileInput">
+      <span class="uploadIcon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg>
+      </span>
       <strong>Drop file here</strong>
-      <span>or choose a file below</span>
-      <input id="fileInput" type="file">
+      <span>or tap to choose from your device</span>
+      <span class="chooseFile">Choose file</span>
+      <small>Maximum 50 MB</small>
+      <input id="fileInput" class="fileInputHidden" type="file">
+    </label>
+    <div id="fileInfo" class="fileInfo" aria-live="polite" hidden>
+      <span class="fileIcon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+      </span>
+      <span class="fileDetails"><strong id="fileName"></strong><small id="fileMeta"></small></span>
+      <button id="removeFile" type="button" aria-label="Remove selected file">Remove</button>
     </div>
-    <div id="fileInfo" class="fileInfo" aria-live="polite"></div>
     <button id="sendFile" class="primary full" disabled>Send file</button>
-    <progress id="sendProgress" value="0" max="100" hidden></progress>
+    <div id="sendProgressWrap" class="progressWrap" hidden>
+      <progress id="sendProgress" value="0" max="100"></progress>
+      <span id="sendProgressText">Sending… 0%</span>
+    </div>
   </div>
 
   <p class="note">Keep both devices open while sending. Delivery is confirmed before success is shown.</p>
@@ -174,6 +187,6 @@
 <footer><a href="https://sauravhhh.com/">sauravhhh.com</a></footer>
 </main>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="script.js?v=6"></script>
+<script src="script.js?v=7"></script>
 </body>
 </html>
