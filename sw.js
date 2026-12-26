@@ -1,5 +1,5 @@
-const C='sharely-v3';
-const ASSETS=['.','index.html','style.css?v=3','script.js?v=3','peerjs.min.js','qrcode.min.js','manifest.json','icon.svg'];
+const C='sharely-v4';
+const ASSETS=['.','index.html','style.css?v=4','script.js?v=4','peerjs.min.js','qrcode.min.js','manifest.json','icon.svg'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
