@@ -10,7 +10,7 @@
 <title>Sharely</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 <script src="peerjs.min.js"></script>
 <script src="qrcode.min.js"></script>
 </head>
@@ -100,6 +100,11 @@
   <button id="disconnectBtn" class="disconnect" hidden>Disconnect</button>
 </section>
 
+<nav id="sectionTabs" class="sectionTabs" aria-label="Share or received" hidden>
+  <button type="button" class="sectionTab active" data-target="sendCard" aria-pressed="true">Share</button>
+  <button type="button" class="sectionTab" data-target="receivedCard" aria-pressed="false">Received<span id="receivedBadge" class="receivedBadge" hidden></span></button>
+</nav>
+
 <section class="card" id="sendCard" hidden>
   <div class="cardHead">
     <span class="step">2</span>
@@ -187,6 +192,6 @@
 <footer>Made with love by <a href="https://sauravhhh.com/">sauravhhh.com</a></footer>
 </main>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="script.js?v=8"></script>
+<script src="script.js?v=9"></script>
 </body>
 </html>
