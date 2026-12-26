@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const CHUNK=64*1024,MAX_FILE=50*1024*1024,MAX_TEXT=20000,MAX_PASS=1024,MAX_LABEL=80;
 const ROOM_TTL=15*60*1000,APPROVAL_TTL=60*1000,JOIN_TTL=25*1000;
 let peer=null,conn=null,pending=null,room='',isHost=false,approved=false,incoming=null;
-let roomTimer=null,pendingTimer=null,joinTimer=null,heartbeatTimer=null,lastPong=0,joinAttempts=0,sending=false;
+let roomTimer=null,pendingTimer=null,joinTimer=null,heartbeatTimer=null,countdownTimer=null,roomExpiresAt=0,lastPong=0,joinAttempts=0,sending=false;
 const acks=new Map(),blobUrls=new Set();
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),3000)}
 function setStatus(m,on=false){$('status').textContent=m;$('status').classList.toggle('on',on)}
@@ -14,6 +14,17 @@ function makeCode(){return randomDigits(5)}
 function cleanCode(v){return (v||'').replace(/\D/g,'').slice(0,5)}
 function roomLink(){return location.origin+location.pathname+'?room='+room}
 function peerId(code){return 'sharely-v3-'+code}
+function updateInvites(){
+  const link=roomLink(),text='Join my Sharely room. Code: '+room+' Link: '+link;
+  $('inviteWhatsApp').href='https://wa.me/?text='+encodeURIComponent(text);
+  $('inviteTelegram').href='https://t.me/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent('Join my Sharely room. Code: '+room);
+  $('inviteEmail').href='mailto:?subject='+encodeURIComponent('Sharely room invite')+'&body='+encodeURIComponent(text);
+}
+function startCountdown(){
+  clearInterval(countdownTimer);roomExpiresAt=Date.now()+ROOM_TTL;
+  const tick=()=>{const left=Math.max(0,roomExpiresAt-Date.now());const m=Math.floor(left/60000),sec=Math.floor(left%60000/1000);const el=$('roomCountdown');if(el)el.textContent=m+':'+String(sec).padStart(2,'0');if(left<=0)clearInterval(countdownTimer)};
+  tick();countdownTimer=setInterval(tick,1000);
+}
 function drawQr(text){
   const qr=qrcode(0,'M');qr.addData(text);qr.make();
   const count=qr.getModuleCount(),quiet=4,scale=Math.max(4,Math.floor(198/(count+quiet*2))),size=(count+quiet*2)*scale;
@@ -24,14 +35,14 @@ function drawQr(text){
 }
 function id(){const a=new Uint8Array(12);crypto.getRandomValues(a);return [...a].map(x=>x.toString(16).padStart(2,'0')).join('')}
 async function copyText(t,msg,sensitive=false){
-  try{await navigator.clipboard.writeText(t);toast(msg);
+  try{await navigator.clipboard.writeText(t);toast(msg);if(sensitive)$('safetyBar').hidden=false;
     if(sensitive)setTimeout(async()=>{try{if(await navigator.clipboard.readText()===t)await navigator.clipboard.writeText('')}catch(e){}},30000);
   }catch(e){
     const ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';document.body.append(ta);ta.select();
-    try{document.execCommand('copy');toast(msg)}catch(_){toast('Copy failed')}ta.remove();
+    try{document.execCommand('copy');toast(msg);if(sensitive)$('safetyBar').hidden=false}catch(_){toast('Copy failed')}ta.remove();
   }
 }
-function clearTimers(){[roomTimer,pendingTimer,joinTimer,heartbeatTimer].forEach(t=>t&&clearTimeout(t));roomTimer=pendingTimer=joinTimer=heartbeatTimer=null}
+function clearTimers(){[roomTimer,pendingTimer,joinTimer,heartbeatTimer,countdownTimer].forEach(t=>t&&clearTimeout(t));roomTimer=pendingTimer=joinTimer=heartbeatTimer=countdownTimer=null}
 function failAcks(){for(const [,a] of acks){clearTimeout(a.timer);a.reject(new Error('Disconnected'))}acks.clear()}
 function resetPeer(sendBye=false){
   clearTimers();failAcks();
@@ -114,7 +125,7 @@ function handleData(c,data){
   }
   if(data.type==='password'){
     if(!validString(data.value,MAX_PASS)||!data.value||!validString(data.label||'',MAX_LABEL)){sendAck(c,data.id,false,'Invalid password');return}
-    addReceived('Password'+(data.label?' · '+data.label:''),data.value,true);sendAck(c,data.id);return;
+    addReceived('Password'+(data.label?' · '+data.label:''),data.value,true);$('safetyBar').hidden=false;sendAck(c,data.id);return;
   }
   if(data.type==='file-start'){
     if(incoming||!Number.isSafeInteger(data.size)||data.size<0||data.size>MAX_FILE||!validString(data.mime||'',100)||!/^[a-f0-9]{64}$/.test(data.sha256||'')){
@@ -149,7 +160,7 @@ function handleData(c,data){
 function createRoom(retries=0){
   resetPeer();isHost=true;joinAttempts=0;room=makeCode();
   $('roomCode').textContent=room;$('roomBox').hidden=false;$('qr').innerHTML='';
-  drawQr(roomLink());
+  drawQr(roomLink());updateInvites();startCountdown();
   setStatus('Creating room');setEnabled();
   peer=new Peer(peerId(room),{debug:0});
   peer.on('open',()=>{
@@ -253,6 +264,26 @@ async function sendSimple(kind){
   }catch(e){toast(e.message||'Sending failed')}
   sending=false;setEnabled();
 }
+document.querySelectorAll('.typeBtn').forEach(btn=>btn.onclick=()=>{
+  document.querySelectorAll('.typeBtn').forEach(b=>{b.classList.toggle('active',b===btn);b.setAttribute('aria-selected',b===btn?'true':'false')});
+  document.querySelectorAll('.sendPanel').forEach(panel=>panel.hidden=panel.id!==btn.dataset.panel);
+});
+$('pasteText').onclick=async()=>{
+  try{const t=await navigator.clipboard.readText();if(!t){toast('Clipboard is empty');return}$('textInput').value=t.slice(0,MAX_TEXT);toast('Pasted')}
+  catch(e){toast('Paste not allowed. Long press and paste.');$('textInput').focus()}
+};
+$('clearClipboard').onclick=async()=>{
+  try{await navigator.clipboard.writeText('');toast('Clipboard cleared');$('safetyBar').hidden=true}
+  catch(e){toast('Could not clear clipboard')}
+};
+const dropZone=$('dropZone');
+['dragenter','dragover'].forEach(ev=>dropZone.addEventListener(ev,e=>{e.preventDefault();dropZone.classList.add('drag')}));
+['dragleave','drop'].forEach(ev=>dropZone.addEventListener(ev,e=>{e.preventDefault();dropZone.classList.remove('drag')}));
+dropZone.addEventListener('drop',e=>{
+  const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(!f)return;
+  try{const dt=new DataTransfer();dt.items.add(f);$('fileInput').files=dt.files;$('fileInput').dispatchEvent(new Event('change'))}
+  catch(_){toast('Drop not supported. Choose file below.')}
+});
 $('createBtn').onclick=()=>createRoom();
 $('joinBtn').onclick=()=>joinRoom();
 $('joinCode').addEventListener('input',e=>e.target.value=cleanCode(e.target.value));
