@@ -10,7 +10,7 @@
 <title>Sharely</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 <script src="peerjs.min.js"></script>
 <script src="qrcode.min.js"></script>
 </head>
@@ -40,12 +40,18 @@
 <section class="card connectCard" id="connectCard">
   <div class="cardHead">
     <span class="step">1</span>
-    <div><h3>Connect devices</h3><p>Create a room here, or join a room from the other device.</p></div>
+    <div><h3>Connect devices</h3><p>Choose Create or Join to continue.</p></div>
   </div>
 
+  <div class="modeTabs" role="group" aria-label="Create or join a room">
+    <button type="button" id="modeCreate" class="modeTab" aria-pressed="false">Create</button>
+    <button type="button" id="modeJoin" class="modeTab" aria-pressed="false">Join</button>
+  </div>
+
+  <div id="createSection" class="modeSection" hidden>
   <button id="createBtn" class="primary big">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-    Create room
+    Create new room
   </button>
 
   <div id="roomBox" hidden>
@@ -69,8 +75,9 @@
     <p class="expiry">Room expires in <strong id="roomCountdown">15:00</strong> if nobody joins. Keep the code private.</p>
   </div>
 
-  <div class="divider"><span>or join a room</span></div>
+  </div>
 
+  <div id="joinSection" class="modeSection" hidden>
   <label for="joinCode">Enter 5-digit code</label>
   <div class="joinrow">
     <input id="joinCode" inputmode="numeric" pattern="[0-9]{5}" autocomplete="one-time-code" maxlength="5" placeholder="12345" aria-describedby="joinHelp">
@@ -82,6 +89,8 @@
     <span>Verification code</span>
     <strong id="verifyCode"></strong>
     <small>Check this matches on the host device.</small>
+  </div>
+
   </div>
 
   <div id="approveBox" hidden>
@@ -192,6 +201,6 @@
 <footer>Made with ❤️ by <a href="https://sauravhhh.com/">sauravhhh</a></footer>
 </main>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="script.js?v=10"></script>
+<script src="script.js?v=11"></script>
 </body>
 </html>
