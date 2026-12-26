@@ -4,11 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b3d2e">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="description" content="Sharely - share text, passwords and files directly between two devices.">
 <title>Sharely</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 <script src="peerjs.min.js"></script>
 <script src="qrcode.min.js"></script>
 </head>
@@ -17,64 +19,60 @@
 <header>
 <div class="logo" aria-hidden="true">S</div>
 <div><h1>Sharely</h1><p>Text, password &amp; file between two devices</p></div>
-<span id="status" class="status">Not connected</span>
+<span id="status" class="status" role="status" aria-live="polite">Not connected</span>
 </header>
 
 <section class="card" id="connectCard">
 <h2>Connect devices</h2>
-<p class="muted">Create a room on one device. Join with the code on the other. Host must approve.</p>
-<div class="row">
-<button id="createBtn" class="primary">Create room</button>
-</div>
+<p class="muted">Create a room on one device. Join with the 5-digit code or QR link on the other. Host must approve.</p>
+<div class="row"><button id="createBtn" class="primary">Create room</button></div>
 <div id="roomBox" hidden>
-<div class="code" id="roomCode" aria-label="Room code"></div>
-<p class="muted qrlabel">Scan this QR to join</p><div id="qr"></div>
+<div class="code" id="roomCode" aria-label="5 digit room code"></div>
+<p class="muted qrlabel">Scan this QR with the other device camera</p><div id="qr" aria-label="QR code to join room"></div>
 <div class="row">
 <button id="copyCode">Copy code</button>
 <button id="copyLink">Copy link</button>
 <button id="shareBtn">Share</button>
 </div>
+<p class="muted small">Room expires in 15 minutes if nobody joins. Keep the code private.</p>
 </div>
 <div class="divider"><span>or join</span></div>
-<label for="joinCode">Room code</label>
+<label for="joinCode">5-digit room code</label>
 <div class="row joinrow">
-<input id="joinCode" autocomplete="off" autocapitalize="characters" maxlength="8" placeholder="ABCD2345">
+<input id="joinCode" inputmode="numeric" pattern="[0-9]{5}" autocomplete="one-time-code" maxlength="5" placeholder="12345" aria-describedby="joinHelp">
 <button id="joinBtn" class="primary">Join</button>
 </div>
-<button id="scanBtn" class="full">Scan QR to join</button>
-<div id="scanBox" hidden>
-<video id="scanVideo" playsinline muted></video>
-<p class="muted small">Point camera at the other device QR code.</p>
-<button id="stopScan" class="full">Stop camera</button>
-</div>
+<p class="muted small" id="joinHelp">Enter exactly 5 digits.</p>
+<div id="verifyBox" class="verify" hidden>Verification code: <strong id="verifyCode"></strong><br><span>Check this matches on the host device.</span></div>
 <div id="approveBox" hidden>
 <p><strong>Another device wants to join.</strong></p>
+<p class="verify">Verification code: <strong id="approveCode"></strong><br><span>Approve only if this matches the other device.</span></p>
 <div class="row"><button id="approveBtn" class="primary">Approve</button><button id="rejectBtn" class="danger">Reject</button></div>
 </div>
 <button id="disconnectBtn" hidden>Disconnect</button>
 </section>
 
-<section class="card locked" id="sendCard">
+<section class="card" id="sendCard">
 <h2>Send</h2>
 <label for="textInput">Text</label>
-<textarea id="textInput" rows="3" placeholder="Type or paste text"></textarea>
+<textarea id="textInput" rows="3" maxlength="20000" placeholder="Type or paste text"></textarea>
 <button id="sendText" class="primary full" disabled>Send text</button>
 
 <label for="passLabel">Password label</label>
-<input id="passLabel" placeholder="Example: Wi-Fi">
+<input id="passLabel" maxlength="80" autocomplete="off" placeholder="Example: Wi-Fi">
 <label for="passInput">Password</label>
 <div class="row joinrow">
-<input id="passInput" type="password" autocomplete="off" placeholder="Password">
+<input id="passInput" type="password" maxlength="1024" autocomplete="new-password" placeholder="Password">
 <button id="showPass" type="button">Show</button>
 </div>
 <button id="sendPass" class="primary full" disabled>Send password</button>
 
-<label for="fileInput">File</label>
+<label for="fileInput">File, maximum 50 MB</label>
 <input id="fileInput" type="file">
-<div id="fileInfo" class="muted"></div>
+<div id="fileInfo" class="muted" aria-live="polite"></div>
 <button id="sendFile" class="primary full" disabled>Send file</button>
 <progress id="sendProgress" value="0" max="100" hidden></progress>
-<p class="muted small">Keep both devices open while sending. Nothing is saved on a server.</p>
+<p class="muted small">Keep both devices open while sending. Nothing is saved on a server. Delivery is confirmed before success is shown.</p>
 </section>
 
 <section class="card">
@@ -82,10 +80,9 @@
 <div id="received"><p class="muted" id="emptyReceived">Nothing received yet.</p></div>
 <progress id="recvProgress" value="0" max="100" hidden></progress>
 </section>
-
-<footer>Direct peer to peer · Encrypted by WebRTC · Room code is secret</footer>
+<footer><a href="https://sauravhhh.com/">sauravhhh.com</a></footer>
 </main>
-<div id="toast" role="status"></div>
-<script src="script.js?v=2"></script>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="script.js?v=3"></script>
 </body>
 </html>
