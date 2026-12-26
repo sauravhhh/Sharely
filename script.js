@@ -49,7 +49,7 @@ function resetPeer(sendBye=false){
   try{if(sendBye&&conn&&conn.open)conn.send({type:'bye'})}catch(e){}
   try{conn&&conn.close()}catch(e){}try{pending&&pending!==conn&&pending.close()}catch(e){}try{peer&&peer.destroy()}catch(e){}
   peer=null;conn=null;pending=null;approved=false;incoming=null;sending=false;
-  $('approveBox').hidden=true;$('verifyBox').hidden=true;$('recvProgress').hidden=true;$('sendProgress').hidden=true;setEnabled();
+  $('approveBox').hidden=true;$('verifyBox').hidden=true;$('recvProgress').hidden=true;$('sendProgressWrap').hidden=true;setEnabled();
 }
 function disconnect(message='Disconnected'){resetPeer(true);setStatus('Not connected');$('roomBox').hidden=true;room='';toast(message)}
 function startHeartbeat(){
@@ -230,7 +230,7 @@ async function sendFile(){
   if(!f){toast('Choose a file');return}
   if(f.size>MAX_FILE){toast('File is larger than 50 MB');return}
   if(!ready()||sending)return;
-  sending=true;setEnabled();$('sendProgress').hidden=false;$('sendProgress').value=0;
+  sending=true;setEnabled();$('sendProgressWrap').hidden=false;$('sendProgress').value=0;$('sendProgressText').textContent='Sending… 0%';
   try{
     const buffer=await f.arrayBuffer(),hash=await sha256(buffer),fileId=id();
     const ack=waitAck(fileId,60000);
@@ -241,11 +241,11 @@ async function sendFile(){
       await waitBackpressure();
       const chunk=buffer.slice(offset,offset+CHUNK);
       conn.send({type:'file-chunk',id:fileId,seq:seq++,data:chunk});
-      offset+=chunk.byteLength;$('sendProgress').value=Math.min(100,offset/buffer.byteLength*100);
+      offset+=chunk.byteLength;const pct=buffer.byteLength?Math.min(100,offset/buffer.byteLength*100):100;$('sendProgress').value=pct;$('sendProgressText').textContent='Sending… '+Math.floor(pct)+'%';
     }
     conn.send({type:'file-end',id:fileId});await ack;toast('File delivered and verified');
   }catch(e){toast(e.message||'File sending failed')}
-  sending=false;$('sendProgress').hidden=true;setEnabled();
+  sending=false;$('sendProgressWrap').hidden=true;setEnabled();
 }
 async function sendSimple(kind){
   if(sending)return;
@@ -302,9 +302,13 @@ $('sendText').onclick=()=>sendSimple('text');
 $('showPass').onclick=()=>{const i=$('passInput');i.type=i.type==='password'?'text':'password';$('showPass').textContent=i.type==='password'?'Show':'Hide'};
 $('sendPass').onclick=()=>sendSimple('password');
 $('fileInput').onchange=()=>{
-  const f=$('fileInput').files[0];
-  $('fileInfo').textContent=f?cleanName(f.name)+' · '+formatSize(f.size)+(f.size>MAX_FILE?' · Too large':''):'';
+  const f=$('fileInput').files[0],info=$('fileInfo');
+  if(!f){info.hidden=true;info.classList.remove('tooLarge');return}
+  $('fileName').textContent=cleanName(f.name);
+  $('fileMeta').textContent=formatSize(f.size)+(f.size>MAX_FILE?' · Too large, maximum 50 MB':' · Ready to send');
+  info.classList.toggle('tooLarge',f.size>MAX_FILE);info.hidden=false;
 };
+$('removeFile').onclick=()=>{$('fileInput').value='';$('fileInput').dispatchEvent(new Event('change'))};
 $('sendFile').onclick=sendFile;
 $('clearBtn').onclick=()=>{
   document.querySelectorAll('#received .item').forEach(x=>x._hidePassword&&x._hidePassword());
