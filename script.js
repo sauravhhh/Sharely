@@ -71,7 +71,7 @@ function wire(c){
 }
 function acceptConnection(c){
   clearTimeout(pendingTimer);clearTimeout(joinTimer);clearTimeout(roomTimer);
-  conn=c;pending=null;approved=true;$('approveBox').hidden=true;$('verifyBox').hidden=true;
+  conn=c;pending=null;approved=true;$('approveBox').hidden=true;$('verifyBox').hidden=true;$('receivedCard').hidden=false;$('sendCard').hidden=false;
   setStatus('Connected',true);setEnabled();startHeartbeat();toast('Connected');
   if(isHost){try{c.send({type:'accepted',version:3})}catch(e){}}
 }
