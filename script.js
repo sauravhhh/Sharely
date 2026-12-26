@@ -1,157 +1,290 @@
 'use strict';
 const $=id=>document.getElementById(id);
-let peer=null,conn=null,pending=null,room='',isHost=false,approved=false;
-let incoming=null;
-const CHUNK=64*1024;
-function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600)}
+const CHUNK=64*1024,MAX_FILE=50*1024*1024,MAX_TEXT=20000,MAX_PASS=1024,MAX_LABEL=80;
+const ROOM_TTL=15*60*1000,APPROVAL_TTL=60*1000,JOIN_TTL=25*1000;
+let peer=null,conn=null,pending=null,room='',isHost=false,approved=false,incoming=null;
+let roomTimer=null,pendingTimer=null,joinTimer=null,heartbeatTimer=null,lastPong=0,joinAttempts=0,sending=false;
+const acks=new Map(),blobUrls=new Set();
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),3000)}
 function setStatus(m,on=false){$('status').textContent=m;$('status').classList.toggle('on',on)}
-function setEnabled(){const ok=!!conn&&conn.open&&approved;['sendText','sendPass','sendFile'].forEach(id=>$(id).disabled=!ok);$('disconnectBtn').hidden=!peer}
-function makeCode(){const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';const a=new Uint32Array(8);crypto.getRandomValues(a);for(let i=0;i<8;i++)s+=chars[a[i]%chars.length];return s}
-function cleanCode(v){return (v||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8)}
+function ready(){return !!(conn&&conn.open&&approved)}
+function setEnabled(){const ok=ready()&&!sending;['sendText','sendPass','sendFile'].forEach(id=>$(id).disabled=!ok);$('disconnectBtn').hidden=!peer;$('createBtn').disabled=!!peer&&!approved;$('joinBtn').disabled=!!peer&&!approved}
+function randomDigits(n){let s='';const a=new Uint32Array(n);crypto.getRandomValues(a);for(let i=0;i<n;i++)s+=String(a[i]%10);return s}
+function makeCode(){return randomDigits(5)}
+function cleanCode(v){return (v||'').replace(/\D/g,'').slice(0,5)}
 function roomLink(){return location.origin+location.pathname+'?room='+room}
-async function copyText(t,msg){try{await navigator.clipboard.writeText(t);toast(msg)}catch(e){prompt('Copy:',t)}}
-function resetPeer(){try{conn&&conn.close()}catch(e){}try{pending&&pending.close()}catch(e){}try{peer&&peer.destroy()}catch(e){}peer=null;conn=null;pending=null;approved=false;$('approveBox').hidden=true;setEnabled()}
-function wire(c,hostSide){
-  c.on('data',data=>handleData(c,data,hostSide));
-  c.on('close',()=>{if(conn===c){conn=null;approved=false;setStatus('Disconnected');setEnabled();toast('Other device disconnected')}});
-  c.on('error',e=>toast('Connection error'));
+function peerId(code){return 'sharely-v3-'+code}
+function drawQr(text){
+  const qr=qrcode(0,'M');qr.addData(text);qr.make();
+  const count=qr.getModuleCount(),quiet=4,scale=Math.max(4,Math.floor(198/(count+quiet*2))),size=(count+quiet*2)*scale;
+  const canvas=document.createElement('canvas');canvas.width=size;canvas.height=size;canvas.setAttribute('role','img');canvas.setAttribute('aria-label','QR code to join room '+room);
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,size,size);ctx.fillStyle='#000';
+  for(let r=0;r<count;r++)for(let c=0;c<count;c++)if(qr.isDark(r,c))ctx.fillRect((c+quiet)*scale,(r+quiet)*scale,scale,scale);
+  $('qr').replaceChildren(canvas);
+}
+function id(){const a=new Uint8Array(12);crypto.getRandomValues(a);return [...a].map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function copyText(t,msg,sensitive=false){
+  try{await navigator.clipboard.writeText(t);toast(msg);
+    if(sensitive)setTimeout(async()=>{try{if(await navigator.clipboard.readText()===t)await navigator.clipboard.writeText('')}catch(e){}},30000);
+  }catch(e){
+    const ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';document.body.append(ta);ta.select();
+    try{document.execCommand('copy');toast(msg)}catch(_){toast('Copy failed')}ta.remove();
+  }
+}
+function clearTimers(){[roomTimer,pendingTimer,joinTimer,heartbeatTimer].forEach(t=>t&&clearTimeout(t));roomTimer=pendingTimer=joinTimer=heartbeatTimer=null}
+function failAcks(){for(const [,a] of acks){clearTimeout(a.timer);a.reject(new Error('Disconnected'))}acks.clear()}
+function resetPeer(sendBye=false){
+  clearTimers();failAcks();
+  try{if(sendBye&&conn&&conn.open)conn.send({type:'bye'})}catch(e){}
+  try{conn&&conn.close()}catch(e){}try{pending&&pending!==conn&&pending.close()}catch(e){}try{peer&&peer.destroy()}catch(e){}
+  peer=null;conn=null;pending=null;approved=false;incoming=null;sending=false;
+  $('approveBox').hidden=true;$('verifyBox').hidden=true;$('recvProgress').hidden=true;$('sendProgress').hidden=true;setEnabled();
+}
+function disconnect(message='Disconnected'){resetPeer(true);setStatus('Not connected');$('roomBox').hidden=true;room='';toast(message)}
+function startHeartbeat(){
+  clearTimeout(heartbeatTimer);lastPong=Date.now();
+  const tick=()=>{
+    if(!ready())return;
+    if(Date.now()-lastPong>45000){disconnect('Connection lost');return}
+    try{conn.send({type:'ping',at:Date.now()})}catch(e){}
+    heartbeatTimer=setTimeout(tick,15000);
+  };heartbeatTimer=setTimeout(tick,15000);
+}
+function wire(c){
+  c.on('data',data=>handleData(c,data));
+  c.on('close',()=>{
+    if(pending===c){pending=null;$('approveBox').hidden=true;if(isHost&&!conn)setStatus('Waiting for device')}
+    if(conn===c){conn=null;approved=false;incoming=null;clearTimeout(heartbeatTimer);setStatus('Disconnected');setEnabled();toast('Other device disconnected')}
+  });
+  c.on('error',()=>toast('Connection error'));
 }
 function acceptConnection(c){
-  conn=c;approved=true;$('approveBox').hidden=true;setStatus('Connected',true);setEnabled();toast('Connected');
-  if(isHost)c.send({type:'accepted'});
+  clearTimeout(pendingTimer);clearTimeout(joinTimer);clearTimeout(roomTimer);
+  conn=c;pending=null;approved=true;$('approveBox').hidden=true;$('verifyBox').hidden=true;
+  setStatus('Connected',true);setEnabled();startHeartbeat();toast('Connected');
+  if(isHost){try{c.send({type:'accepted',version:3})}catch(e){}}
 }
-function handleData(c,data,hostSide){
-  if(!data||typeof data!=='object')return;
-  if(data.type==='hello'&&isHost){
-    if(conn&&conn.open){c.send({type:'rejected',reason:'Room full'});setTimeout(()=>c.close(),300);return}
-    pending=c;$('approveBox').hidden=false;setStatus('Approval needed');toast('Approve the other device');return;
-  }
-  if(data.type==='accepted'&&!isHost){acceptConnection(c);return}
-  if(data.type==='rejected'){toast(data.reason||'Rejected');setStatus('Rejected');return}
-  if(c!==conn||!approved)return;
-  if(data.type==='text')addReceived('Text',data.value);
-  else if(data.type==='password')addReceived('Password'+(data.label?' · '+data.label:''),data.value,true);
-  else if(data.type==='file-start'){
-    incoming={name:data.name,size:data.size,mime:data.mime||'application/octet-stream',parts:[],received:0};
-    $('recvProgress').hidden=false;$('recvProgress').value=0;toast('Receiving '+data.name);
-  }else if(data.type==='file-chunk'&&incoming){
-    const buf=data.data instanceof ArrayBuffer?data.data:(data.data&&data.data.buffer?data.data.buffer:data.data);
-    incoming.parts.push(buf);incoming.received+=buf.byteLength||0;
-    $('recvProgress').value=incoming.size?Math.min(100,incoming.received/incoming.size*100):0;
-  }else if(data.type==='file-end'&&incoming){
-    const blob=new Blob(incoming.parts,{type:incoming.mime});
-    addFileReceived(incoming.name,blob);incoming=null;$('recvProgress').hidden=true;toast('File received');
-  }
+function rejectPending(reason='Host rejected'){
+  if(!pending)return;const c=pending;pending=null;clearTimeout(pendingTimer);
+  try{c.send({type:'rejected',reason})}catch(e){}setTimeout(()=>{try{c.close()}catch(e){}},250);
+  $('approveBox').hidden=true;if(isHost&&!conn)setStatus('Waiting for device');
 }
-function createRoom(){
-  resetPeer();isHost=true;room=makeCode();
-  $('roomCode').textContent=room;$('roomBox').hidden=false;$('qr').innerHTML='';
-  new QRCode($('qr'),{text:roomLink(),width:190,height:190,correctLevel:QRCode.CorrectLevel.M});
-  setStatus('Waiting');setEnabled();
-  peer=new Peer('sharely-'+room.toLowerCase(),{debug:0});
-  peer.on('open',()=>{setStatus('Waiting for device');toast('Room created')});
-  peer.on('connection',c=>wire(c,true));
-  peer.on('error',e=>{
-    if(e.type==='unavailable-id'){createRoom();return}
-    setStatus('Error');toast('Error: '+e.type);
+function sendAck(c,ackId,ok=true,reason=''){try{c.send({type:'ack',id:ackId,ok,reason})}catch(e){}}
+function waitAck(ackId,timeout=15000){
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{acks.delete(ackId);reject(new Error('No delivery confirmation'))},timeout);
+    acks.set(ackId,{resolve,reject,timer});
   });
-  peer.on('disconnected',()=>{if(peer&&!peer.destroyed)peer.reconnect()});
+}
+async function sendConfirmed(payload,timeout=15000){
+  if(!ready())throw new Error('Not connected');
+  const ackId=id();payload.id=ackId;const p=waitAck(ackId,timeout);conn.send(payload);await p;
+}
+function validString(v,max){return typeof v==='string'&&v.length<=max}
+function cleanName(v){
+  const base=String(v||'file').split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,120);
+  return base&&base!=='.'&&base!=='..'?base:'file';
+}
+async function sha256(buffer){
+  const h=await crypto.subtle.digest('SHA-256',buffer);
+  return [...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+function handleData(c,data){
+  if(!data||typeof data!=='object'||Array.isArray(data))return;
+  if(data.type==='hello'&&isHost){
+    if(data.version!==3||!/^\d{4}$/.test(data.verify||'')){try{c.send({type:'rejected',reason:'Update Sharely and try again'})}catch(e){}setTimeout(()=>c.close(),250);return}
+    if((conn&&conn.open)||pending){try{c.send({type:'rejected',reason:'Room busy'})}catch(e){}setTimeout(()=>c.close(),250);return}
+    if(joinAttempts>=5){try{c.send({type:'rejected',reason:'Too many attempts. Create a new room.'})}catch(e){}setTimeout(()=>c.close(),250);return}
+    joinAttempts++;pending=c;$('approveCode').textContent=data.verify;$('approveBox').hidden=false;setStatus('Approval needed');toast('Approve the other device');
+    clearTimeout(pendingTimer);pendingTimer=setTimeout(()=>rejectPending('Approval timed out'),APPROVAL_TTL);return;
+  }
+  if(data.type==='accepted'&&!isHost&&c===pending){acceptConnection(c);return}
+  if(data.type==='rejected'&&c===pending){clearTimeout(joinTimer);toast(validString(data.reason,100)?data.reason:'Rejected');setStatus('Rejected');resetPeer();return}
+  if(c!==conn||!approved)return;
+  if(data.type==='ping'){try{c.send({type:'pong',at:data.at})}catch(e){}return}
+  if(data.type==='pong'){lastPong=Date.now();return}
+  if(data.type==='bye'){conn=null;approved=false;setStatus('Disconnected');setEnabled();toast('Other device disconnected');return}
+  if(data.type==='ack'&&typeof data.id==='string'){
+    const a=acks.get(data.id);if(!a)return;acks.delete(data.id);clearTimeout(a.timer);
+    data.ok?a.resolve():a.reject(new Error(validString(data.reason,100)?data.reason:'Delivery failed'));return;
+  }
+  if(data.type==='text'){
+    if(!validString(data.value,MAX_TEXT)||!data.value){sendAck(c,data.id,false,'Invalid text');return}
+    addReceived('Text',data.value);sendAck(c,data.id);return;
+  }
+  if(data.type==='password'){
+    if(!validString(data.value,MAX_PASS)||!data.value||!validString(data.label||'',MAX_LABEL)){sendAck(c,data.id,false,'Invalid password');return}
+    addReceived('Password'+(data.label?' · '+data.label:''),data.value,true);sendAck(c,data.id);return;
+  }
+  if(data.type==='file-start'){
+    if(incoming||!Number.isSafeInteger(data.size)||data.size<0||data.size>MAX_FILE||!validString(data.mime||'',100)||!/^[a-f0-9]{64}$/.test(data.sha256||'')){
+      sendAck(c,data.id,false,'Invalid file');return;
+    }
+    incoming={id:data.id,name:cleanName(data.name),size:data.size,mime:data.mime||'application/octet-stream',sha256:data.sha256,parts:[],received:0,seq:0,started:Date.now()};
+    $('recvProgress').hidden=false;$('recvProgress').value=0;toast('Receiving '+incoming.name);return;
+  }
+  if(data.type==='file-chunk'&&incoming&&data.id===incoming.id){
+    if(data.seq!==incoming.seq){sendAck(c,incoming.id,false,'File chunk missing');incoming=null;$('recvProgress').hidden=true;return}
+    let buf=data.data;
+    if(buf instanceof Uint8Array)buf=buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength);
+    if(!(buf instanceof ArrayBuffer)||buf.byteLength>CHUNK||incoming.received+buf.byteLength>incoming.size){
+      sendAck(c,incoming.id,false,'Invalid file chunk');incoming=null;$('recvProgress').hidden=true;return;
+    }
+    incoming.parts.push(buf);incoming.received+=buf.byteLength;incoming.seq++;
+    $('recvProgress').value=incoming.size?Math.min(100,incoming.received/incoming.size*100):100;return;
+  }
+  if(data.type==='file-end'&&incoming&&data.id===incoming.id){
+    const f=incoming;incoming=null;
+    (async()=>{
+      try{
+        if(f.received!==f.size)throw new Error('Incomplete file');
+        const blob=new Blob(f.parts,{type:f.mime});
+        if(await sha256(await blob.arrayBuffer())!==f.sha256)throw new Error('File checksum failed');
+        addFileReceived(f.name,blob);sendAck(c,f.id);toast('File received and verified');
+      }catch(e){sendAck(c,f.id,false,e.message);toast(e.message)}
+      $('recvProgress').hidden=true;
+    })();
+  }
+}
+function createRoom(retries=0){
+  resetPeer();isHost=true;joinAttempts=0;room=makeCode();
+  $('roomCode').textContent=room;$('roomBox').hidden=false;$('qr').innerHTML='';
+  drawQr(roomLink());
+  setStatus('Creating room');setEnabled();
+  peer=new Peer(peerId(room),{debug:0});
+  peer.on('open',()=>{
+    setStatus('Waiting for device');toast('Room created');
+    clearTimeout(roomTimer);roomTimer=setTimeout(()=>{if(!conn)disconnect('Room expired. Create a new room.')},ROOM_TTL);
+  });
+  peer.on('connection',c=>wire(c));
+  peer.on('error',e=>{
+    if(e.type==='unavailable-id'&&retries<5){createRoom(retries+1);return}
+    if(!approved){setStatus('Error');toast('Could not create room. Try again.')}
+  });
+  peer.on('disconnected',()=>{if(peer&&!peer.destroyed&&!approved)peer.reconnect()});
 }
 function joinRoom(code){
   code=cleanCode(code||$('joinCode').value);
-  if(code.length!==8){toast('Enter 8 character code');return}
+  if(code.length!==5){toast('Enter exactly 5 digits');$('joinCode').focus();return}
   resetPeer();isHost=false;room=code;$('joinCode').value=code;setStatus('Connecting');setEnabled();
+  const verify=randomDigits(4);$('verifyCode').textContent=verify;$('verifyBox').hidden=false;
   peer=new Peer(undefined,{debug:0});
   peer.on('open',()=>{
-    const c=peer.connect('sharely-'+room.toLowerCase(),{reliable:true});
-    wire(c,false);
-    c.on('open',()=>{pending=c;setStatus('Waiting approval');c.send({type:'hello'})});
+    const c=peer.connect(peerId(room),{reliable:true,serialization:'binary'});wire(c);
+    c.on('open',()=>{pending=c;setStatus('Waiting approval');c.send({type:'hello',version:3,verify})});
   });
-  peer.on('error',e=>{setStatus('Error');toast(e.type==='peer-unavailable'?'Room not found. Check code.':'Error: '+e.type)});
+  peer.on('error',e=>{
+    if(approved)return;clearTimeout(joinTimer);
+    setStatus('Error');toast(e.type==='peer-unavailable'?'Room not found. Check code.':'Could not connect. Try again.');resetPeer();
+  });
+  peer.on('disconnected',()=>{if(peer&&!peer.destroyed&&!approved)peer.reconnect()});
+  clearTimeout(joinTimer);joinTimer=setTimeout(()=>{if(!approved){toast('Connection timed out');resetPeer();setStatus('Not connected')}},JOIN_TTL);
 }
 function addReceived(kind,value,isPassword=false){
   $('emptyReceived')?.remove();
   const box=document.createElement('div');box.className='item';
   const k=document.createElement('div');k.className='kind';k.textContent=kind;
   const v=document.createElement('div');v.className='value';v.textContent=isPassword?'••••••••':value;
-  const row=document.createElement('div');row.className='row';
+  const row=document.createElement('div');row.className='row';let hideTimer=null;
   if(isPassword){
     const show=document.createElement('button');show.textContent='Show';
-    show.onclick=()=>{const hidden=v.textContent.startsWith('•');v.textContent=hidden?value:'••••••••';show.textContent=hidden?'Hide':'Show'};
-    row.append(show);
+    const hide=()=>{v.textContent='••••••••';show.textContent='Show';clearTimeout(hideTimer)};
+    show.onclick=()=>{
+      if(v.textContent.startsWith('•')){v.textContent=value;show.textContent='Hide';hideTimer=setTimeout(hide,30000)}else hide();
+    };
+    box._hidePassword=hide;row.append(show);
   }
-  const copy=document.createElement('button');copy.textContent='Copy';copy.onclick=()=>copyText(value,'Copied');
+  const copy=document.createElement('button');copy.textContent='Copy';copy.onclick=()=>copyText(value,'Copied',isPassword);
   row.append(copy);box.append(k,v,row);$('received').prepend(box);
 }
 function addFileReceived(name,blob){
   $('emptyReceived')?.remove();
   const box=document.createElement('div');box.className='item';
-  const k=document.createElement('div');k.className='kind';k.textContent='File';
+  const k=document.createElement('div');k.className='kind';k.textContent='File · verified';
   const v=document.createElement('div');v.className='value';v.textContent=name+' ('+formatSize(blob.size)+')';
-  const a=document.createElement('a');a.className='download';a.textContent='Download';a.href=URL.createObjectURL(blob);a.download=name;
+  const a=document.createElement('a');a.className='download';a.textContent='Download';
+  a.href=URL.createObjectURL(blob);blobUrls.add(a.href);a.download=name;
   box.append(k,v,a);$('received').prepend(box);
 }
 function formatSize(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(1)+' MB'}
+async function waitBackpressure(){
+  const dc=conn&&conn.dataChannel;
+  while(dc&&dc.bufferedAmount>1024*1024){
+    if(!ready())throw new Error('Disconnected');
+    await new Promise(r=>setTimeout(r,40));
+  }
+}
 async function sendFile(){
   const f=$('fileInput').files[0];
   if(!f){toast('Choose a file');return}
-  if(!conn||!approved)return;
-  $('sendFile').disabled=true;$('sendProgress').hidden=false;$('sendProgress').value=0;
+  if(f.size>MAX_FILE){toast('File is larger than 50 MB');return}
+  if(!ready()||sending)return;
+  sending=true;setEnabled();$('sendProgress').hidden=false;$('sendProgress').value=0;
   try{
-    conn.send({type:'file-start',name:f.name,size:f.size,mime:f.type});
-    let offset=0;
-    while(offset<f.size){
-      const buf=await f.slice(offset,offset+CHUNK).arrayBuffer();
-      conn.send({type:'file-chunk',data:buf});
-      offset+=buf.byteLength;
-      $('sendProgress').value=Math.min(100,offset/f.size*100);
-      // Small pause keeps mobile browsers responsive and avoids flooding.
-      await new Promise(r=>setTimeout(r,5));
+    const buffer=await f.arrayBuffer(),hash=await sha256(buffer),fileId=id();
+    const ack=waitAck(fileId,60000);
+    conn.send({type:'file-start',id:fileId,name:cleanName(f.name),size:f.size,mime:f.type||'application/octet-stream',sha256:hash});
+    let offset=0,seq=0;
+    while(offset<buffer.byteLength){
+      if(!ready())throw new Error('Disconnected');
+      await waitBackpressure();
+      const chunk=buffer.slice(offset,offset+CHUNK);
+      conn.send({type:'file-chunk',id:fileId,seq:seq++,data:chunk});
+      offset+=chunk.byteLength;$('sendProgress').value=Math.min(100,offset/buffer.byteLength*100);
     }
-    conn.send({type:'file-end'});toast('File sent');
-  }catch(e){toast('File sending failed')}
-  $('sendProgress').hidden=true;setEnabled();
+    conn.send({type:'file-end',id:fileId});await ack;toast('File delivered and verified');
+  }catch(e){toast(e.message||'File sending failed')}
+  sending=false;$('sendProgress').hidden=true;setEnabled();
 }
-$('createBtn').onclick=createRoom;
+async function sendSimple(kind){
+  if(sending)return;
+  sending=true;setEnabled();
+  try{
+    if(kind==='text'){
+      const v=$('textInput').value.trim();if(!v)throw new Error('Enter text');
+      if(v.length>MAX_TEXT)throw new Error('Text is too long');
+      await sendConfirmed({type:'text',value:v});$('textInput').value='';toast('Text delivered');
+    }else{
+      const v=$('passInput').value,label=$('passLabel').value.trim();
+      if(!v)throw new Error('Enter password');
+      await sendConfirmed({type:'password',label,value:v});
+      $('passInput').value='';$('passInput').type='password';$('showPass').textContent='Show';toast('Password delivered');
+    }
+  }catch(e){toast(e.message||'Sending failed')}
+  sending=false;setEnabled();
+}
+$('createBtn').onclick=()=>createRoom();
 $('joinBtn').onclick=()=>joinRoom();
 $('joinCode').addEventListener('input',e=>e.target.value=cleanCode(e.target.value));
 $('joinCode').addEventListener('keydown',e=>{if(e.key==='Enter')joinRoom()});
-$('copyCode').onclick=()=>copyText(room,'Code copied');
-$('copyLink').onclick=()=>copyText(roomLink(),'Link copied');
-$('shareBtn').onclick=async()=>{if(navigator.share){try{await navigator.share({title:'Sharely',text:'Join my Sharely room: '+room,url:roomLink()})}catch(e){}}else copyText(roomLink(),'Link copied')};
-$('approveBtn').onclick=()=>{if(pending)acceptConnection(pending);pending=null};
-$('rejectBtn').onclick=()=>{if(pending){pending.send({type:'rejected',reason:'Host rejected'});setTimeout(()=>pending&&pending.close(),300)}pending=null;$('approveBox').hidden=true;setStatus('Waiting for device')};
-$('disconnectBtn').onclick=()=>{resetPeer();setStatus('Not connected');toast('Disconnected')};
-$('sendText').onclick=()=>{const v=$('textInput').value.trim();if(!v){toast('Enter text');return}conn.send({type:'text',value:v});$('textInput').value='';toast('Text sent')};
+$('copyCode').onclick=()=>room&&copyText(room,'Code copied');
+$('copyLink').onclick=()=>room&&copyText(roomLink(),'Link copied');
+$('shareBtn').onclick=async()=>{
+  if(!room)return;
+  if(navigator.share){try{await navigator.share({title:'Sharely',text:'Join my Sharely room: '+room,url:roomLink()})}catch(e){}}
+  else copyText(roomLink(),'Link copied');
+};
+$('approveBtn').onclick=()=>{if(pending)acceptConnection(pending)};
+$('rejectBtn').onclick=()=>rejectPending();
+$('disconnectBtn').onclick=()=>disconnect();
+$('sendText').onclick=()=>sendSimple('text');
 $('showPass').onclick=()=>{const i=$('passInput');i.type=i.type==='password'?'text':'password';$('showPass').textContent=i.type==='password'?'Show':'Hide'};
-$('sendPass').onclick=()=>{const v=$('passInput').value;if(!v){toast('Enter password');return}conn.send({type:'password',label:$('passLabel').value.trim(),value:v});$('passInput').value='';toast('Password sent')};
-$('fileInput').onchange=()=>{const f=$('fileInput').files[0];$('fileInfo').textContent=f?f.name+' · '+formatSize(f.size):''};
+$('sendPass').onclick=()=>sendSimple('password');
+$('fileInput').onchange=()=>{
+  const f=$('fileInput').files[0];
+  $('fileInfo').textContent=f?cleanName(f.name)+' · '+formatSize(f.size)+(f.size>MAX_FILE?' · Too large':''):'';
+};
 $('sendFile').onclick=sendFile;
-$('clearBtn').onclick=()=>{$('received').innerHTML='<p class="muted" id="emptyReceived">Nothing received yet.</p>'};
-let scanStream=null,scanTimer=null;
-function stopScan(){if(scanTimer)clearInterval(scanTimer);scanTimer=null;if(scanStream)scanStream.getTracks().forEach(t=>t.stop());scanStream=null;$('scanBox').hidden=true}
-async function startScan(){
-  if(!('BarcodeDetector' in window)){toast('QR scan not supported in this browser. Use code or link.');return}
-  try{
-    scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
-    $('scanBox').hidden=false;const video=$('scanVideo');video.srcObject=scanStream;await video.play();
-    const detector=new BarcodeDetector({formats:['qr_code']});
-    scanTimer=setInterval(async()=>{
-      try{
-        const codes=await detector.detect(video);
-        if(!codes.length)return;
-        const raw=codes[0].rawValue||'';
-        let code='';
-        try{code=new URL(raw).searchParams.get('room')||''}catch(e){}
-        if(!code)code=cleanCode(raw);
-        if(code.length===8){stopScan();joinRoom(code)}
-      }catch(e){}
-    },350);
-  }catch(e){stopScan();toast('Camera permission needed for QR scan')}
-}
-$('scanBtn').onclick=startScan;
-$('stopScan').onclick=stopScan;
+$('clearBtn').onclick=()=>{
+  document.querySelectorAll('#received .item').forEach(x=>x._hidePassword&&x._hidePassword());
+  blobUrls.forEach(u=>URL.revokeObjectURL(u));blobUrls.clear();
+  $('received').innerHTML='<p class="muted" id="emptyReceived">Nothing received yet.</p>';
+};
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)document.querySelectorAll('#received .item').forEach(x=>x._hidePassword&&x._hidePassword());
+});
+window.addEventListener('beforeunload',()=>{try{if(conn&&conn.open)conn.send({type:'bye'})}catch(e){}});
 const q=new URLSearchParams(location.search).get('room');
-if(q)$('joinCode').value=cleanCode(q);
+if(q){$('joinCode').value=cleanCode(q);if(cleanCode(q).length===5)joinRoom(q)}
 setEnabled();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
