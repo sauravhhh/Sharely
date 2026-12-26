@@ -9,6 +9,17 @@ function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');cle
 function setStatus(m,on=false){$('status').textContent=m;$('status').classList.toggle('on',on)}
 function ready(){return !!(conn&&conn.open&&approved)}
 function setEnabled(){const ok=ready()&&!sending;['sendText','sendPass','sendFile'].forEach(id=>$(id).disabled=!ok);$('disconnectBtn').hidden=!peer;$('createBtn').disabled=!!peer&&!approved;$('joinBtn').disabled=!!peer&&!approved}
+let receivedCount=0;
+function showSection(target){
+  $('sectionTabs').hidden=false;
+  $('sendCard').hidden=target!=='sendCard';
+  $('receivedCard').hidden=target!=='receivedCard';
+  document.querySelectorAll('.sectionTab').forEach(b=>{const on=b.dataset.target===target;b.classList.toggle('active',on);b.setAttribute('aria-pressed',on?'true':'false')});
+  if(target==='receivedCard'){receivedCount=0;$('receivedBadge').hidden=true}
+}
+function markReceived(){
+  if($('receivedCard').hidden){receivedCount++;const badge=$('receivedBadge');badge.textContent=receivedCount>9?'9+':String(receivedCount);badge.hidden=false}
+}
 function randomDigits(n){let s='';const a=new Uint32Array(n);crypto.getRandomValues(a);for(let i=0;i<n;i++)s+=String(a[i]%10);return s}
 function makeCode(){return randomDigits(5)}
 function cleanCode(v){return (v||'').replace(/\D/g,'').slice(0,5)}
@@ -71,7 +82,7 @@ function wire(c){
 }
 function acceptConnection(c){
   clearTimeout(pendingTimer);clearTimeout(joinTimer);clearTimeout(roomTimer);
-  conn=c;pending=null;approved=true;$('approveBox').hidden=true;$('verifyBox').hidden=true;$('receivedCard').hidden=false;$('sendCard').hidden=false;
+  conn=c;pending=null;approved=true;$('approveBox').hidden=true;$('verifyBox').hidden=true;showSection('sendCard');
   setStatus('Connected',true);setEnabled();startHeartbeat();toast('Connected');
   if(isHost){try{c.send({type:'accepted',version:3})}catch(e){}}
 }
@@ -192,6 +203,7 @@ function joinRoom(code){
   clearTimeout(joinTimer);joinTimer=setTimeout(()=>{if(!approved){toast('Connection timed out');resetPeer();setStatus('Not connected')}},JOIN_TTL);
 }
 function addReceived(kind,value,isPassword=false){
+  markReceived();
   $('emptyReceived')?.remove();
   const box=document.createElement('div');box.className='item';
   const k=document.createElement('div');k.className='kind';k.textContent=kind;
@@ -209,6 +221,7 @@ function addReceived(kind,value,isPassword=false){
   row.append(copy);box.append(k,v,row);$('received').prepend(box);
 }
 function addFileReceived(name,blob){
+  markReceived();
   $('emptyReceived')?.remove();
   const box=document.createElement('div');box.className='item';
   const k=document.createElement('div');k.className='kind';k.textContent='File · verified';
@@ -264,6 +277,7 @@ async function sendSimple(kind){
   }catch(e){toast(e.message||'Sending failed')}
   sending=false;setEnabled();
 }
+document.querySelectorAll('.sectionTab').forEach(btn=>btn.onclick=()=>{showSection(btn.dataset.target);$(btn.dataset.target).scrollIntoView({behavior:'smooth',block:'start'})});
 document.querySelectorAll('.typeBtn').forEach(btn=>btn.onclick=()=>{
   document.querySelectorAll('.typeBtn').forEach(b=>{b.classList.toggle('active',b===btn);b.setAttribute('aria-selected',b===btn?'true':'false')});
   document.querySelectorAll('.sendPanel').forEach(panel=>panel.hidden=panel.id!==btn.dataset.panel);
