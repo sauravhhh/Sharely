@@ -8,7 +8,9 @@ const acks=new Map(),blobUrls=new Set();
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),3000)}
 function setStatus(m,on=false){$('status').textContent=m;$('status').classList.toggle('on',on)}
 function ready(){return !!(conn&&conn.open&&approved)}
-function setEnabled(){const ok=ready()&&!sending;['sendText','sendPass','sendFile'].forEach(id=>$(id).disabled=!ok);$('disconnectBtn').hidden=!peer;$('createBtn').disabled=!!peer&&!approved;$('joinBtn').disabled=!!peer&&!approved}
+function setEnabled(){const ok=ready()&&!sending;['sendText','sendPass','sendFile'].forEach(id=>$(id).disabled=!ok);$('disconnectBtn').hidden=!peer;$('createBtn').disabled=!!peer;$('joinBtn').disabled=!!peer&&!approved;$('modeCreate').disabled=approved;$('modeJoin').disabled=approved}
+let selectedMode='';
+function showMode(mode){selectedMode=mode;$('createSection').hidden=mode!=='create';$('joinSection').hidden=mode!=='join';$('modeCreate').classList.toggle('active',mode==='create');$('modeJoin').classList.toggle('active',mode==='join');$('modeCreate').setAttribute('aria-pressed',mode==='create'?'true':'false');$('modeJoin').setAttribute('aria-pressed',mode==='join'?'true':'false')}
 let receivedCount=0;
 function showSection(target){
   $('sectionTabs').hidden=false;
@@ -62,7 +64,7 @@ function resetPeer(sendBye=false){
   peer=null;conn=null;pending=null;approved=false;incoming=null;sending=false;
   $('approveBox').hidden=true;$('verifyBox').hidden=true;$('recvProgress').hidden=true;$('sendProgressWrap').hidden=true;setEnabled();
 }
-function disconnect(message='Disconnected'){resetPeer(true);setStatus('Not connected');$('roomBox').hidden=true;room='';toast(message)}
+function disconnect(message='Disconnected'){resetPeer(true);setStatus('Not connected');$('roomBox').hidden=true;$('createBtn').hidden=false;room='';toast(message)}
 function startHeartbeat(){
   clearTimeout(heartbeatTimer);lastPong=Date.now();
   const tick=()=>{
@@ -170,7 +172,7 @@ function handleData(c,data){
 }
 function createRoom(retries=0){
   resetPeer();isHost=true;joinAttempts=0;room=makeCode();
-  $('roomCode').textContent=room;$('roomBox').hidden=false;$('qr').innerHTML='';
+  $('roomCode').textContent=room;$('roomBox').hidden=false;$('createBtn').hidden=true;$('qr').innerHTML='';
   drawQr(roomLink());updateInvites();startCountdown();
   setStatus('Creating room');setEnabled();
   peer=new Peer(peerId(room),{debug:0});
@@ -298,6 +300,8 @@ dropZone.addEventListener('drop',e=>{
   try{const dt=new DataTransfer();dt.items.add(f);$('fileInput').files=dt.files;$('fileInput').dispatchEvent(new Event('change'))}
   catch(_){toast('Drop not supported. Choose file below.')}
 });
+$('modeCreate').onclick=()=>{if(selectedMode==='create'&&peer)return;showMode('create');createRoom()};
+$('modeJoin').onclick=()=>{if(selectedMode==='join'&&!peer){$('joinCode').focus();return}if(peer&&!approved){resetPeer(true);room='';$('roomBox').hidden=true;$('createBtn').hidden=false;setStatus('Not connected')}showMode('join');setTimeout(()=>$('joinCode').focus(),50)};
 $('createBtn').onclick=()=>createRoom();
 $('joinBtn').onclick=()=>joinRoom();
 $('joinCode').addEventListener('input',e=>e.target.value=cleanCode(e.target.value));
@@ -334,6 +338,6 @@ document.addEventListener('visibilitychange',()=>{
 });
 window.addEventListener('beforeunload',()=>{try{if(conn&&conn.open)conn.send({type:'bye'})}catch(e){}});
 const q=new URLSearchParams(location.search).get('room');
-if(q){$('joinCode').value=cleanCode(q);if(cleanCode(q).length===5)joinRoom(q)}
+if(q){showMode('join');$('joinCode').value=cleanCode(q);if(cleanCode(q).length===5)joinRoom(q)}
 setEnabled();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
