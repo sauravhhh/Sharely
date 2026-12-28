@@ -27,12 +27,7 @@ function makeCode(){return randomDigits(5)}
 function cleanCode(v){return (v||'').replace(/\D/g,'').slice(0,5)}
 function roomLink(){return location.origin+location.pathname+'?room='+room}
 function peerId(code){return 'sharely-v3-'+code}
-function updateInvites(){
-  const link=roomLink(),text='Join my Sharely room. Code: '+room+' Link: '+link;
-  $('inviteWhatsApp').href='https://wa.me/?text='+encodeURIComponent(text);
-  $('inviteTelegram').href='https://t.me/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent('Join my Sharely room. Code: '+room);
-  $('inviteEmail').href='mailto:?subject='+encodeURIComponent('Sharely room invite')+'&body='+encodeURIComponent(text);
-}
+function updateInvites(){}
 function startCountdown(){
   clearInterval(countdownTimer);roomExpiresAt=Date.now()+ROOM_TTL;
   const tick=()=>{const left=Math.max(0,roomExpiresAt-Date.now());const m=Math.floor(left/60000),sec=Math.floor(left%60000/1000);const el=$('roomCountdown');if(el)el.textContent=m+':'+String(sec).padStart(2,'0');if(left<=0)clearInterval(countdownTimer)};
@@ -307,7 +302,7 @@ $('joinBtn').onclick=()=>joinRoom();
 $('joinCode').addEventListener('input',e=>e.target.value=cleanCode(e.target.value));
 $('joinCode').addEventListener('keydown',e=>{if(e.key==='Enter')joinRoom()});
 $('copyCode').onclick=()=>room&&copyText(room,'Code copied');
-$('copyLink').onclick=()=>room&&copyText(roomLink(),'Link copied');
+
 $('shareBtn').onclick=async()=>{
   if(!room)return;
   if(navigator.share){try{await navigator.share({title:'Sharely',text:'Join my Sharely room: '+room,url:roomLink()})}catch(e){}}

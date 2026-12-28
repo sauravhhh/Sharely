@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#06231a">
+<meta name="theme-color" content="#ffffff">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="description" content="Sharely - share text, passwords and files directly between two devices.">
 <title>Sharely</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 <script src="peerjs.min.js"></script>
 <script src="qrcode.min.js"></script>
 </head>
@@ -43,9 +43,9 @@
     <div><h3>Connect devices</h3><p>Choose Create or Join to continue.</p></div>
   </div>
 
-  <div class="modeTabs" role="group" aria-label="Create or join a room">
-    <button type="button" id="modeCreate" class="modeTab" aria-pressed="false">Create</button>
-    <button type="button" id="modeJoin" class="modeTab" aria-pressed="false">Join</button>
+  <div class="modeButtons">
+    <button type="button" id="modeCreate" class="modeBtn createBtnMode" aria-pressed="false"><strong>Create</strong><small>Start a new room</small></button>
+    <button type="button" id="modeJoin" class="modeBtn joinBtnMode" aria-pressed="false"><strong>Join</strong><small>Enter a room code</small></button>
   </div>
 
   <div id="createSection" class="modeSection" hidden>
@@ -56,21 +56,13 @@
 
   <div id="roomBox" hidden>
     <p class="codeLabel">Your 5-digit room code</p>
-    <div class="code" id="roomCode" aria-label="5 digit room code"></div>
+    <div class="codeRow"><div class="code" id="roomCode" aria-label="5 digit room code"></div><button id="copyCode" class="copyCodeBtn" type="button">Copy</button></div>
     <div class="qrWrap">
       <div id="qr" aria-label="QR code to join room"></div>
       <p>Point the other device camera at this QR code to join.</p>
     </div>
-    <div class="row three">
-      <button id="copyCode">Copy code</button>
-      <button id="copyLink">Copy link</button>
+    <div class="row">
       <button id="shareBtn">Share</button>
-    </div>
-    <p class="inviteLabel">Send invite</p>
-    <div class="inviteRow">
-      <a id="inviteWhatsApp" class="inviteBtn whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp</a>
-      <a id="inviteTelegram" class="inviteBtn telegram" target="_blank" rel="noopener noreferrer">Telegram</a>
-      <a id="inviteEmail" class="inviteBtn email">Email</a>
     </div>
     <p class="expiry">Room expires in <strong id="roomCountdown">15:00</strong> if nobody joins. Keep the code private.</p>
   </div>
@@ -201,6 +193,6 @@
 <footer>Made with ❤️ by <a href="https://sauravhhh.com/">sauravhhh</a></footer>
 </main>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="script.js?v=11"></script>
+<script src="script.js?v=12"></script>
 </body>
 </html>
