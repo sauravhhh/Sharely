@@ -8,7 +8,7 @@ const acks=new Map(),blobUrls=new Set();
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),3000)}
 function setStatus(m,on=false){$('status').textContent=m;$('status').classList.toggle('on',on)}
 function ready(){return !!(conn&&conn.open&&approved)}
-function setEnabled(){const ok=ready()&&!sending;['sendText','sendPass','sendFile'].forEach(id=>$(id).disabled=!ok);$('disconnectBtn').hidden=!peer;$('createBtn').disabled=!!peer;$('joinBtn').disabled=!!peer&&!approved;$('modeCreate').disabled=approved;$('modeJoin').disabled=approved}
+function setEnabled(){const ok=ready()&&!sending;['sendText','sendPass','sendFile'].forEach(id=>$(id).disabled=!ok);$('createBtn').disabled=!!peer;$('joinBtn').disabled=!!peer&&!approved;$('modeCreate').disabled=approved;$('modeJoin').disabled=approved}
 let selectedMode='';
 function showMode(mode){selectedMode=mode;$('createSection').hidden=mode!=='create';$('joinSection').hidden=mode!=='join';$('modeCreate').classList.toggle('active',mode==='create');$('modeJoin').classList.toggle('active',mode==='join');$('modeCreate').setAttribute('aria-pressed',mode==='create'?'true':'false');$('modeJoin').setAttribute('aria-pressed',mode==='join'?'true':'false')}
 let receivedCount=0;
@@ -310,7 +310,7 @@ $('shareBtn').onclick=async()=>{
 };
 $('approveBtn').onclick=()=>{if(pending)acceptConnection(pending)};
 $('rejectBtn').onclick=()=>rejectPending();
-$('disconnectBtn').onclick=()=>disconnect();
+
 $('sendText').onclick=()=>sendSimple('text');
 $('showPass').onclick=()=>{const i=$('passInput');i.type=i.type==='password'?'text':'password';$('showPass').textContent=i.type==='password'?'Show':'Hide'};
 $('sendPass').onclick=()=>sendSimple('password');
